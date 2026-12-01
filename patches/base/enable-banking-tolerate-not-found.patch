@@ -1,7 +1,9 @@
+diff --git a/app/models/enable_banking_item/importer.rb b/app/models/enable_banking_item/importer.rb
+index 6c52a86..620665f 100644
 --- a/app/models/enable_banking_item/importer.rb
 +++ b/app/models/enable_banking_item/importer.rb
-@@ -224,6 +224,10 @@
-       end
+@@ -297,6 +297,10 @@ class EnableBankingItem::Importer
+ 
        true
      rescue Provider::EnableBanking::EnableBankingError => e
 +      if e.error_type == :not_found
@@ -10,8 +12,8 @@
 +      end
        @sync_error = promote_session_invalid(@sync_error, handle_sync_error(e))
        Rails.logger.error "EnableBankingItem::Importer - Error fetching balance for account #{enable_banking_account.uid}: #{e.message}"
-       false
-@@ -366,6 +370,10 @@
+       capture_balance_sync_error(enable_banking_account, e)
+@@ -952,6 +956,10 @@ class EnableBankingItem::Importer
  
        { success: true, transactions_count: transactions_count }
      rescue Provider::EnableBanking::EnableBankingError => e

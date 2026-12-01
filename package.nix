@@ -130,17 +130,6 @@ let
       file    = ./patches/base/sso-relative-url-root.patch;
       default = true;
     };
-    # Refresh already-stored Lunchflow transactions instead of freezing them.
-    # LunchflowItem::Importer keeps only ids it has never seen ("we treat them as
-    # immutable snapshots"), so every later bank correction to amount, date or
-    # isPending is discarded — and since the entry is deep-merged from that stored
-    # payload on every sync, the stale values are re-applied forever. Lunchflow
-    # ids are stable across pending→posted, so an id already held is the same
-    # transaction and can be refreshed in place.
-    "lunchflow-refresh-stored-transactions" = {
-      file    = ./patches/base/lunchflow-refresh-stored-transactions.patch;
-      default = true;
-    };
     # Stop the pending→posted auto-claim from merging unrelated transactions.
     # find_pending_transaction matches on amount + currency + an 8-day window,
     # compares neither merchant nor name, then takes the most recent candidate —

@@ -36,19 +36,19 @@ Narrowing date_window was also considered and rejected as an arbitrary threshold
 that moves the boundary without addressing the missing identity check.
 
 diff --git a/app/models/account/provider_import_adapter.rb b/app/models/account/provider_import_adapter.rb
-index 0e3a479..7efafe6 100644
+index 6aec221..c251b4f 100644
 --- a/app/models/account/provider_import_adapter.rb
 +++ b/app/models/account/provider_import_adapter.rb
-@@ -115,7 +115,7 @@ class Account::ProviderImportAdapter
+@@ -141,7 +141,7 @@ class Account::ProviderImportAdapter
          # PRIORITY 2: Fallback to EXACT amount match (for SimpleFIN and providers without linking IDs)
          # Only searches backward in time - pending date must be <= posted date
-         if pending_match.nil?
+         if pending_match.nil? && allow_heuristic_matching
 -          pending_match = find_pending_transaction(date: date, amount: amount, currency: currency, source: source)
 +          pending_match = find_pending_transaction(date: date, amount: amount, currency: currency, source: source, merchant_id: merchant&.id)
            if pending_match
              Rails.logger.info("Reconciling pending→posted via exact amount match: claiming entry #{pending_match.id} (#{pending_match.name}) with new external_id #{external_id}")
            end
-@@ -752,9 +752,10 @@ class Account::ProviderImportAdapter
+@@ -831,9 +831,10 @@ class Account::ProviderImportAdapter
    # @param amount [BigDecimal, Numeric] Transaction amount (must match exactly)
    # @param currency [String] Currency code
    # @param source [String] Provider name (e.g., "simplefin")
@@ -60,12 +60,13 @@ index 0e3a479..7efafe6 100644
      date = Date.parse(date.to_s) unless date.is_a?(Date)
  
      # Look for entries that:
-@@ -782,8 +783,41 @@ class Account::ProviderImportAdapter
-         OR (transactions.extra -> 'redbark' ->> 'pending')::boolean = true
-       SQL
+@@ -853,8 +854,41 @@ class Account::ProviderImportAdapter
+       .where(date: (date - date_window.days)..date) # Pending must be ON or BEFORE posted date
+       .where(Transaction.pending_sql("transactions"))
        .order(date: :desc) # Prefer most recent pending transaction
 +      .to_a
-+
+ 
+-    candidates.first
 +    return nil if candidates.empty?
 +
 +    # Ambiguity guard.
@@ -97,8 +98,7 @@ index 0e3a479..7efafe6 100644
 +      Rails.logger.info("Skipping pending auto-claim: merchant mismatch (pending entry #{candidate.id} merchant #{candidate_merchant_id} vs posted merchant #{merchant_id}) for amount=#{amount} date=#{date}")
 +      return nil
 +    end
- 
--    candidates.first
++
 +    candidate
    end
  
