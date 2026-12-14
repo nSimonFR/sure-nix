@@ -38,7 +38,7 @@
       ]
     },
     {
-      "description": "Sure upstream releases \u2014 regenerate gemset after version bump",
+      "description": "Sure upstream releases \u2014 regenerate gemset after version bump. Sure moved to date versions (0.7.6-hotfix.2 -> 2026.11.30); Renovate's default maxMajorIncrement (500) would silently skip that jump, so lift it.",
       "matchDepNames": [
         "we-promise/sure"
       ],
@@ -59,7 +59,8 @@
           "package.nix"
         ],
         "executionMode": "branch"
-      }
+      },
+      "maxMajorIncrement": 0
     }
   ]
 }
