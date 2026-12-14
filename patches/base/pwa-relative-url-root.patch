@@ -31,7 +31,7 @@ Every change is an identity transform when RAILS_RELATIVE_URL_ROOT is unset, so
 root-hosted deployments are unaffected. Base patch (on by default).
 
 diff --git a/app/javascript/application.js b/app/javascript/application.js
-index 9362e27..247d902 100644
+index 9362e2771..247d902e1 100644
 --- a/app/javascript/application.js
 +++ b/app/javascript/application.js
 @@ -72,7 +72,12 @@ Turbo.StreamActions.redirect = function () {
@@ -49,10 +49,10 @@ index 9362e27..247d902 100644
          console.log('Service Worker registered with scope:', registration.scope);
        })
 diff --git a/app/views/layouts/shared/_head.html.erb b/app/views/layouts/shared/_head.html.erb
-index 2314f0a..e67e853 100644
+index ef6da1e62..6107c5754 100644
 --- a/app/views/layouts/shared/_head.html.erb
 +++ b/app/views/layouts/shared/_head.html.erb
-@@ -26,12 +26,18 @@
+@@ -75,12 +75,18 @@
    <meta name="theme-color" content="#F9F9F9" media="(prefers-color-scheme: light)">
    <meta name="theme-color" content="#0B0B0B" media="(prefers-color-scheme: dark)">
  
@@ -73,13 +73,13 @@ index 2314f0a..e67e853 100644
 +  <link rel="apple-touch-icon" sizes="512x512" href="<%= File.join(root_path, "logo-pwa.png") %>">
 +  <link rel="icon" sizes="192x192" type="image/png" href="<%= File.join(root_path, "android-chrome-192x192.png") %>">
  
-   <% if posthog_enabled? && (posthog_config = Rails.configuration.x.posthog).try(:api_key).present? %>
+   <% if posthog_enabled? && (posthog_config = Rails.configuration.x.posthog).try(:enabled) %>
      <%= render "shared/posthog", posthog_api_key: posthog_config.api_key, posthog_host: posthog_config.host %>
 diff --git a/app/views/pwa/manifest.json.erb b/app/views/pwa/manifest.json.erb
-index ca13d1f..34389fb 100644
+index 9018670a0..c03d41c0a 100644
 --- a/app/views/pwa/manifest.json.erb
 +++ b/app/views/pwa/manifest.json.erb
-@@ -25,26 +25,26 @@
+@@ -25,25 +25,25 @@
    "short_name": "<%= j product_name %>",
    "icons": [
      {
@@ -105,14 +105,13 @@ index ca13d1f..34389fb 100644
 -  "start_url": "/",
 +  "start_url": "<%= j root_path %>",
    "display": "standalone",
-   "display_override": ["window-controls-overlay", "minimal-ui"],
 -  "scope": "/",
 +  "scope": "<%= j root_path %>",
    "orientation": "any",
    "description": "<%= j product_name %> is your personal finance assistant.",
    "theme_color": "#F9F9F9",
 diff --git a/app/views/pwa/service-worker.js b/app/views/pwa/service-worker.js
-index 4108a20..e6b35ce 100644
+index 8f409637b..f1f979d08 100644
 --- a/app/views/pwa/service-worker.js
 +++ b/app/views/pwa/service-worker.js
 @@ -1,8 +1,12 @@
