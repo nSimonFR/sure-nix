@@ -8,6 +8,7 @@ Prefix them with request.script_name / env["SCRIPT_NAME"]: empty at the root,
 so this is the identity without a sub-path.
 
 diff --git a/app/views/sessions/mobile_sso_start.html.erb b/app/views/sessions/mobile_sso_start.html.erb
+index 4e80e9954..cd6fe3d29 100644
 --- a/app/views/sessions/mobile_sso_start.html.erb
 +++ b/app/views/sessions/mobile_sso_start.html.erb
 @@ -1,6 +1,6 @@
@@ -17,11 +18,12 @@ diff --git a/app/views/sessions/mobile_sso_start.html.erb b/app/views/sessions/m
 +  <form id="sso_form" action="<%= ERB::Util.html_escape(request.script_name) %>/auth/<%= ERB::Util.html_escape(@provider) %>" method="post">
      <input type="hidden" name="authenticity_token" value="<%= form_authenticity_token %>">
    </form>
-   <script>document.getElementById('sso_form').submit();</script>
+   <script nonce="<%= content_security_policy_nonce %>">document.getElementById('sso_form').submit();</script>
 diff --git a/app/views/sessions/new.html.erb b/app/views/sessions/new.html.erb
+index f319db59b..9413b8653 100644
 --- a/app/views/sessions/new.html.erb
 +++ b/app/views/sessions/new.html.erb
-@@ -65,7 +65,7 @@
+@@ -98,7 +98,7 @@
          wording (brand-compliant) via the custom-icon asset, so no bespoke CSS.
        %>
        <%= render DS::Button.new(
@@ -31,9 +33,10 @@ diff --git a/app/views/sessions/new.html.erb b/app/views/sessions/new.html.erb
              variant: :outline,
              size: :md,
 diff --git a/config/initializers/omniauth.rb b/config/initializers/omniauth.rb
+index 87c97e2f7..04da86467 100644
 --- a/config/initializers/omniauth.rb
 +++ b/config/initializers/omniauth.rb
-@@ -24,7 +24,7 @@
+@@ -24,7 +24,7 @@ OmniAuth.config.on_failure = proc do |env|
      "sso_failed"
    end
  

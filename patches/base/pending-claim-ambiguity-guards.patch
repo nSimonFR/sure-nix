@@ -16,6 +16,9 @@ The risk model is inverted. The two paths that only ever *suggest* a match
 a tighter window, require merchant or name evidence, and refuse when ambiguous.
 The one path that rewrites data has the widest window and no identity check at all.
 
+Sure 2026.11 shipped guard 1 itself (we-promise/sure#2013: claim only when exactly one
+candidate matches), so since then this patch only adds guard 2 on top of it.
+
 Adds two guards to the destructive path, and deliberately does NOT require positive
 identity agreement:
 
@@ -36,10 +39,10 @@ Narrowing date_window was also considered and rejected as an arbitrary threshold
 that moves the boundary without addressing the missing identity check.
 
 diff --git a/app/models/account/provider_import_adapter.rb b/app/models/account/provider_import_adapter.rb
-index 6aec221..c251b4f 100644
+index a4d06c584..883097b10 100644
 --- a/app/models/account/provider_import_adapter.rb
 +++ b/app/models/account/provider_import_adapter.rb
-@@ -141,7 +141,7 @@ class Account::ProviderImportAdapter
+@@ -164,7 +164,7 @@ class Account::ProviderImportAdapter
          # PRIORITY 2: Fallback to EXACT amount match (for SimpleFIN and providers without linking IDs)
          # Only searches backward in time - pending date must be <= posted date
          if pending_match.nil? && allow_heuristic_matching
@@ -48,44 +51,28 @@ index 6aec221..c251b4f 100644
            if pending_match
              Rails.logger.info("Reconciling pending→posted via exact amount match: claiming entry #{pending_match.id} (#{pending_match.name}) with new external_id #{external_id}")
            end
-@@ -831,9 +831,10 @@ class Account::ProviderImportAdapter
+@@ -899,9 +899,10 @@ class Account::ProviderImportAdapter
    # @param amount [BigDecimal, Numeric] Transaction amount (must match exactly)
    # @param currency [String] Currency code
    # @param source [String] Provider name (e.g., "simplefin")
 +  # @param merchant_id [String, nil] Merchant of the posted transaction, when resolved
    # @param date_window [Integer] Days to search around the posted date (default: 8)
-   # @return [Entry, nil] The pending entry or nil if not found
+   # @return [Entry, nil] The pending entry, or nil when none or several match
 -  def find_pending_transaction(date:, amount:, currency:, source:, date_window: 8)
 +  def find_pending_transaction(date:, amount:, currency:, source:, merchant_id: nil, date_window: 8)
      date = Date.parse(date.to_s) unless date.is_a?(Date)
  
      # Look for entries that:
-@@ -853,8 +854,41 @@ class Account::ProviderImportAdapter
-       .where(date: (date - date_window.days)..date) # Pending must be ON or BEFORE posted date
-       .where(Transaction.pending_sql("transactions"))
-       .order(date: :desc) # Prefer most recent pending transaction
-+      .to_a
- 
--    candidates.first
-+    return nil if candidates.empty?
-+
-+    # Ambiguity guard.
-+    #
-+    # This claim is destructive: the posted transaction is welded onto the
-+    # pending entry, which keeps its date and merchant. Picking "the most
-+    # recent of several" on an amount match alone is a coin flip, and when it
-+    # loses, two unrelated transactions are silently merged into one row.
-+    # Upstream's fuzzy matcher already refuses to guess in this situation even
-+    # though it only ever *suggests*; the destructive path should be at least
-+    # as careful.
-+    if candidates.size > 1
-+      Rails.logger.info("Skipping pending auto-claim: #{candidates.size} ambiguous candidates for amount=#{amount} currency=#{currency} date=#{date}")
-+      return nil
-+    end
+@@ -928,7 +929,25 @@ class Account::ProviderImportAdapter
+     # so only claim when the match is unambiguous (#2013). Otherwise the posted
+     # transaction is imported as a new entry and the pendings stay for the
+     # stale-pending cleanup.
+-    candidates.size == 1 ? candidates.first : nil
++    return nil unless candidates.size == 1
 +
 +    candidate = candidates.first
 +
-+    # Merchant contradiction guard.
++    # Merchant contradiction guard (sure-nix patch).
 +    #
 +    # Deliberately a NEGATIVE test: refuse only when both sides resolved a
 +    # merchant and those merchants disagree. Requiring positive agreement would

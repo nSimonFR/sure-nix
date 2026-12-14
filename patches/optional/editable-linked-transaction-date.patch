@@ -16,12 +16,14 @@ legitimate and kept intact; amount/nature stay locked on linked entries so the
 synced monetary values remain authoritative.
 
 Optional patch (off by default); enabled per-deployment via patchFlags.
+diff --git a/app/views/transactions/show.html.erb b/app/views/transactions/show.html.erb
+index b0f4e3486..859f43dc7 100644
 --- a/app/views/transactions/show.html.erb
 +++ b/app/views/transactions/show.html.erb
-@@ -66,7 +66,7 @@
+@@ -77,7 +77,7 @@
+           <%= hidden_field_tag :grouped, "true" if params[:grouped] == "true" %>
            <%= f.date_field :date,
                  label: t(".date_label"),
-                 max: Date.current,
 -                disabled: @entry.linked? || split_locked || edit_locked,
 +                disabled: split_locked || edit_locked,
                  "data-auto-submit-form-target": "auto" %>

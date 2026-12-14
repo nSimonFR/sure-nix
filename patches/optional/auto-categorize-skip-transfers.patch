@@ -8,13 +8,20 @@ non-categorizable (Transfer#categorizable? is false for funds_movement), so
 exclude Transaction::TRANSFER_KINDS from the auto-categorization scope. This is
 the final gate before the LLM call, so it also covers the rule-executor path.
 
+Since Sure 2026.11 the scope itself skips funds_movement and cc_payment
+(Transaction::UNCATEGORIZED_EXCLUDED_KINDS); this patch widens that to every
+transfer kind, so loan_payment and investment_contribution are skipped too.
+
 Optional patch (off by default); enabled per-deployment via patchFlags.
+diff --git a/app/models/family/auto_categorizer.rb b/app/models/family/auto_categorizer.rb
+index 77a54a643..a33c49e47 100644
 --- a/app/models/family/auto_categorizer.rb
 +++ b/app/models/family/auto_categorizer.rb
-@@ -90,6 +90,7 @@
- 
+@@ -324,7 +324,7 @@ class Family::AutoCategorizer
      def scope
-       family.transactions.where(id: transaction_ids, category_id: nil)
+       family.transactions.with_entry
+                          .where(id: transaction_ids, category_id: nil, entries: { excluded: false })
+-                         .where.not(kind: Transaction::UNCATEGORIZED_EXCLUDED_KINDS)
 +                         .where.not(kind: Transaction::TRANSFER_KINDS)
                           .enrichable(:category_id)
                           .includes(:category, :merchant, :entry)

@@ -1,6 +1,8 @@
---- a/app/models/lunchflow_item.rb	2026-06-30 11:26:49.604567252 +0200
-+++ b/app/models/lunchflow_item.rb	2026-06-30 11:26:49.624567464 +0200
-@@ -156,17 +156,9 @@
+diff --git a/app/models/lunchflow_item.rb b/app/models/lunchflow_item.rb
+index 373767814..005512a94 100644
+--- a/app/models/lunchflow_item.rb
++++ b/app/models/lunchflow_item.rb
+@@ -157,18 +157,10 @@ class LunchflowItem < ApplicationRecord
    end
  
    def effective_base_url
@@ -21,4 +23,5 @@
 +    # discards base_url and hardlocks every path to the lunchflow.app SaaS.
 +    base_url.presence || DEFAULT_BASE_URL
    end
- end
+ 
+   private
