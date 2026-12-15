@@ -204,7 +204,7 @@ stdenv.mkDerivation {
     # Refresh with:
     #   nix run nixpkgs#nix-prefetch-github -- --rev v<VERSION> we-promise sure
     # scripts/update-gemset.sh does this for you and verifies the rewrite landed.
-    hash  = "sha256-tlZdomtjO/NgTxAzX24GJmakYPPxbai7UD+4BFwR/Dk=";
+    hash  = "sha256-TzTYX/xHGK3JGPPUWlTplTAXU4F5vroxDmi8gnohCLY=";
   };
 
   # Selected from `patchDefs` above via per-patch defaults + `patchFlags` override.
