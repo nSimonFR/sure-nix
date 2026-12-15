@@ -142,6 +142,14 @@ let
       file    = ./patches/base/pending-claim-ambiguity-guards.patch;
       default = true;
     };
+    # "Set as transfer or payment" rules link the target account's own leg:
+    # confirm the pending auto-match, else match an unpaired candidate, and
+    # only invent a counterpart entry for a manual account. Upstream always
+    # invented one, double-counting every transfer into a provider-fed account.
+    "transfer-rule-link-existing-leg" = {
+      file    = ./patches/base/transfer-rule-link-existing-leg.patch;
+      default = true;
+    };
     # Mask credential headers in logtail-rack's request/response events. By
     # default it logs every header, so the journal held the browser's Cookie
     # (every app's session on the same host), Authorization and X-Api-Key.

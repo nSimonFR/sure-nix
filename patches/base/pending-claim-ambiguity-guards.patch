@@ -19,7 +19,7 @@ The one path that rewrites data has the widest window and no identity check at a
 Sure 2026.11 shipped guard 1 itself (we-promise/sure#2013: claim only when exactly one
 candidate matches), so since then this patch only adds guard 2 on top of it.
 
-Adds two guards to the destructive path, and deliberately does NOT require positive
+Adds guards to the destructive path, and deliberately does NOT require positive
 identity agreement:
 
   1. Ambiguity — refuse when more than one candidate matches, rather than picking
@@ -27,6 +27,11 @@ identity agreement:
   2. Merchant contradiction — refuse when both sides resolved a merchant and those
      merchants disagree. A negative test, so it stays inert where the pending row
      carries no merchant.
+  3. Same-day exemption — the merchant guard is skipped when the pending and posted
+     rows share a date. Enable Banking (Société Générale) names a pending transfer
+     by its motive ("Refill") and the booked one by its counterparty ("M. Nicolas
+     Simon"): two merchants for one payment, so every such transfer was imported
+     twice. The hijacks the guard exists for were days apart.
 
 Requiring positive merchant/name agreement was considered and rejected: providers
 legitimately format pending and booked descriptions differently (Enable Banking
@@ -39,7 +44,7 @@ Narrowing date_window was also considered and rejected as an arbitrary threshold
 that moves the boundary without addressing the missing identity check.
 
 diff --git a/app/models/account/provider_import_adapter.rb b/app/models/account/provider_import_adapter.rb
-index a4d06c584..883097b10 100644
+index a4d06c5..099e0fd 100644
 --- a/app/models/account/provider_import_adapter.rb
 +++ b/app/models/account/provider_import_adapter.rb
 @@ -164,7 +164,7 @@ class Account::ProviderImportAdapter
@@ -63,7 +68,7 @@ index a4d06c584..883097b10 100644
      date = Date.parse(date.to_s) unless date.is_a?(Date)
  
      # Look for entries that:
-@@ -928,7 +929,25 @@ class Account::ProviderImportAdapter
+@@ -928,7 +929,30 @@ class Account::ProviderImportAdapter
      # so only claim when the match is unambiguous (#2013). Otherwise the posted
      # transaction is imported as a new entry and the pendings stay for the
      # stale-pending cleanup.
@@ -80,8 +85,13 @@ index a4d06c584..883097b10 100644
 +    # differently (Enable Banking's raw bank strings in particular, where the
 +    # pending row usually carries no merchant at all) — which is exactly why
 +    # this method does not compare names.
++    #
++    # Same-day pairs are exempt: a bank that names its pending and booked rows
++    # differently (Enable Banking: the pending "Refill" motive vs the booked
++    # counterparty "M. Nicolas Simon") resolves two different merchants for one
++    # payment, and the hijacks this guards against were days apart.
 +    candidate_merchant_id = candidate.transaction&.merchant_id
-+    if merchant_id.present? && candidate_merchant_id.present? && candidate_merchant_id != merchant_id
++    if candidate.date != date && merchant_id.present? && candidate_merchant_id.present? && candidate_merchant_id != merchant_id
 +      Rails.logger.info("Skipping pending auto-claim: merchant mismatch (pending entry #{candidate.id} merchant #{candidate_merchant_id} vs posted merchant #{merchant_id}) for amount=#{amount} date=#{date}")
 +      return nil
 +    end

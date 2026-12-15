@@ -1,0 +1,93 @@
+Make the "Set as transfer or payment" rule action link the target account's own leg.
+
+Upstream's action always builds a brand-new counterpart entry in the target
+account. For a manual account that is the point, but for a provider-fed one
+(Lunch Flow, Enable Banking, ...) the provider imports its own leg of the same
+transfer, so the money is counted twice: the synthetic leg is linked, the real
+one stays a "standard" income/expense in budgets.
+
+It also ignored auto-matched transfers: those stay *pending* (kind unchanged)
+until confirmed, so `txn.transfer?` is false and the action tried to create a
+second transfer for an already-linked transaction.
+
+Now, per matching transaction:
+  1. a pending transfer whose other leg is in the target account is confirmed;
+     one pointing at any other account is rejected (the rule says otherwise);
+  2. else an unpaired candidate in the target account (same window as the
+     automatic matcher, rejected pairs skipped) is matched via Transfer::Matcher;
+  3. else, only for a manual target, the synthetic counterpart is created as
+     before. A linked target waits: the rule runs again after the next sync.
+
+Observed: an "SG Courant => Sumeria" rule left ~110 self-transfers pending for
+15 months, each counted as spending on one side and income on the other.
+
+diff --git a/app/models/rule/action_executor/set_as_transfer_or_payment.rb b/app/models/rule/action_executor/set_as_transfer_or_payment.rb
+index d5f8529..35763d7 100644
+--- a/app/models/rule/action_executor/set_as_transfer_or_payment.rb
++++ b/app/models/rule/action_executor/set_as_transfer_or_payment.rb
+@@ -24,21 +24,60 @@ class Rule::ActionExecutor::SetAsTransferOrPayment < Rule::ActionExecutor
+ 
+     count_modified_resources(scope) do |txn|
+       entry = txn.entry
+-      unless txn.transfer?
++      next false if txn.transfer?
++
++      # A provider-fed target account imports its own leg of the transfer, so
++      # link that leg; inventing a second one would count the money twice. If
++      # it has not synced yet, wait: the rule runs again after the next sync.
++      transfer = link_existing_leg(txn, target_account)
++      if transfer.nil?
++        next false if target_account.linked?
++
+         transfer = build_transfer(target_account, entry)
+         Transfer.transaction do
+           transfer.save!
+           transfer.confirm!
+         end
+-
+-        transfer.sync_account_later
+-        # An outflow's new counterpart is a deposit on the target account.
+-        GoalPledge::Reconciler.run_after_commit(transfer.inflow_transaction.entry) if reconcile_pledges && entry.amount.positive?
+       end
++
++      transfer.sync_account_later
++      # An outflow's new counterpart is a deposit on the target account.
++      GoalPledge::Reconciler.run_after_commit(transfer.inflow_transaction.entry) if reconcile_pledges && entry.amount.positive?
++      true
+     end
+   end
+ 
+   private
++    # Same window as the automatic matcher (Family::AutoTransferMatchable).
++    EXISTING_LEG_DATE_WINDOW = 4
++
++    # Confirms the auto-matched transfer when its other leg is in the target
++    # account, or matches the transaction with an unpaired candidate there.
++    # A pending match to any other account contradicts the rule: rejected, so
++    # the automatic matcher does not propose it again.
++    def link_existing_leg(txn, target_account)
++      if (pending = txn.transfer)
++        other = pending.inflow_transaction_id == txn.id ? pending.outflow_transaction : pending.inflow_transaction
++        if other.entry.account_id == target_account.id
++          pending.confirm!
++          return pending
++        end
++
++        pending.reject!
++        txn.reload
++      end
++
++      matcher = Transfer::Matcher.new(txn)
++      row = matcher.candidates(date_window: EXISTING_LEG_DATE_WINDOW).find do |candidate|
++        target_account.entries.exists?(entryable_type: "Transaction", entryable_id: matcher.counterpart_id(candidate)) &&
++          !RejectedTransfer.exists?(inflow_transaction_id: candidate.inflow_transaction_id,
++                                    outflow_transaction_id: candidate.outflow_transaction_id)
++      end
++      row && matcher.match_with!(Transaction.find(matcher.counterpart_id(row)))
++    rescue Transfer::Matcher::Error
++      nil
++    end
++
+     def build_transfer(target_account, entry)
+       missing_transaction = Transaction.new(
+         entry: target_account.entries.build(
